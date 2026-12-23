@@ -1455,27 +1455,41 @@
         line-height: 0.98;
         text-transform: uppercase;
       }
-      /* Project headings built from atoms: scattered atoms gather
-         into the Okine letter shapes in the canvas below when a
-         card becomes active, and break apart as it leaves. The
-         plain heading text stays visible until the first atom
-         frame paints, and remains the accessible name afterwards. */
-      .project-title-3d { position: relative; }
-      .title-3d-stage { display: none; position: relative; }
-      .project-title-3d.is-3d .title-3d-stage { display: block; }
-      .project-title-3d.is-3d .title-3d-fallback {
+      /* Every heading built from atoms: scattered atoms gather into
+         the Okine letter shapes in the canvas below when a heading
+         enters, and break apart as it leaves. The plain heading
+         text stays visible until the first atom frame paints, and
+         remains the accessible name afterwards. The canvas carries
+         extra vertical room (cancelled by negative margins set in
+         JS) so atoms can fly in from above and below the line. */
+      .atom-heading { position: relative; }
+      .atom-heading-stage { display: none; position: relative; z-index: 2; }
+      .atom-heading.is-atom .atom-heading-stage { display: block; }
+      .atom-heading.is-atom > .atom-heading-fallback {
         position: absolute;
         width: 1px; height: 1px;
         overflow: hidden;
         clip: rect(0 0 0 0);
         white-space: nowrap;
       }
-      .title-3d-canvas {
+      .atom-heading-canvas {
         position: relative;
         display: block;
         width: 100%;
         pointer-events: none;
       }
+      /* Hero/contact line fallbacks keep their masked line reveal
+         until the atom canvas takes over. */
+      .hero-name .line > .atom-heading-fallback,
+      .contact-title .line > .atom-heading-fallback { display: block; }
+      .hero-name .line > .atom-heading-fallback > .atom-text {
+        transform: translateY(112%) rotate(2deg);
+        transform-origin: left bottom;
+        transition: transform 1.05s var(--ease-out);
+      }
+      body.entered .hero-name .line:nth-child(1) > .atom-heading-fallback > .atom-text { transform: none; transition-delay: 0.08s; }
+      body.entered .hero-name .line:nth-child(2) > .atom-heading-fallback > .atom-text { transform: none; transition-delay: 0.2s; }
+      body.entered .hero-name .line:nth-child(3) > .atom-heading-fallback > .atom-text { transform: none; transition-delay: 0.32s; }
       .project-info p {
         max-width: 640px;
         margin: 18px 0 24px;
@@ -1835,7 +1849,8 @@
       body.fallback .scroll-mouse, body.fallback .hero-meta { display: none; }
       @media (prefers-reduced-motion: reduce) {
         [data-reveal] { opacity: 1 !important; transform: none !important; transition: none !important; }
-        .hero-name .line > .atom-text { transform: none !important; transition: none !important; }
+        .hero-name .line > .atom-text,
+        .hero-name .line > .atom-heading-fallback > .atom-text { transform: none !important; transition: none !important; }
         .hero-role { opacity: 1; transform: none; transition: none; }
         .marquee-track, .atom-text::after, .live-badge::before { animation: none !important; }
         .loader-curtain, .loader-ui { transition: none !important; }
@@ -3990,24 +4005,28 @@
         };
       })();
     </script>
-    <!-- Project headings built from atoms: scattered atoms in 3D
-         space fly in and gather into the Okine letter shapes when a
-         card becomes active in the rail, settle readable with a
-         light atom shimmer at the letter edges, and break apart
-         again as the card leaves. One shared WebGL renderer paints
-         each heading's canvas; plain heading text remains the
-         fallback and the accessible name. -->
+    <!-- Every heading built from atoms: scattered atoms in 3D space
+         fly in and gather into the Okine letter shapes when a heading
+         enters (hero name lines, section titles, card / tech / service
+         sub-headings, project headings, contact lines), settle
+         readable with a light atom shimmer at the letter edges, and
+         break apart again as it leaves. One shared WebGL renderer
+         paints each heading's canvas and pauses off-screen; plain
+         heading text remains the fallback and the accessible name.
+         The marquee is decorative aria-hidden text, not a heading,
+         so it keeps its scrolling outline treatment. -->
     <script>
       (function () {
        function initAtomTitles() {
         var headingEls = Array.prototype.slice.call(
-          document.querySelectorAll(".project-title-3d[data-lines]")
+          document.querySelectorAll("h1, h2, h3")
         );
         if (!headingEls.length || typeof THREE === "undefined") return;
         var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         var finePointer = window.matchMedia("(pointer: fine)").matches;
-        var LINE_H = 1.18;
         var BASE_Y = -0.14, BASE_X = 0.05;
+        var FONT_PX = 220;
+        var FONT = '700 ' + FONT_PX + 'px "MADE Okine Sans", sans-serif';
 
         var renderer;
         try {
@@ -4015,6 +4034,7 @@
         } catch (err) { return; }
         renderer.setPixelRatio(1);
         renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.setSize(2, 2, false);
 
         var scene = new THREE.Scene();
         var camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
@@ -4028,27 +4048,55 @@
           };
         }
         function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+        function entered() { return document.body.classList.contains("entered"); }
+
+        /* Cap height as a fraction of font size, from the real font. */
+        var measureCtx = document.createElement("canvas").getContext("2d");
+        measureCtx.font = FONT;
+        var capRatio = (measureCtx.measureText("H").actualBoundingBoxAscent || FONT_PX * 0.7) / FONT_PX;
+
+        function setSampleFont(ctx, letterSpacingSamplePx) {
+          ctx.font = FONT;
+          try { ctx.letterSpacing = letterSpacingSamplePx + "px"; } catch (err) {}
+        }
+        /* Word-wrap exactly like the browser would at this size, so a
+           sub-heading keeps its original line breaks (and height). */
+        function wrapLines(text, availW, fontSize, letterSpacingPx) {
+          if (!availW || availW < 40 || !fontSize) return [text];
+          setSampleFont(measureCtx, letterSpacingPx / fontSize * FONT_PX);
+          var maxW = availW / fontSize * FONT_PX;
+          var lines = [], cur = "";
+          text.split(" ").forEach(function (word) {
+            var test = cur ? cur + " " + word : word;
+            if (cur && measureCtx.measureText(test).width > maxW) {
+              lines.push(cur);
+              cur = word;
+            } else {
+              cur = test;
+            }
+          });
+          if (cur) lines.push(cur);
+          return lines.length ? lines : [text];
+        }
 
         /* Sample the real Okine Bold heading shape: draw the lines
            to an offscreen canvas in the loaded font and take the
            filled pixels as atom targets (cap height = 1 world unit).
-           Pixels next to empty space are letter-edge atoms. */
-        function sampleHeading(lines, rng) {
-          var FONT_PX = 220;
-          var font = '700 ' + FONT_PX + 'px "MADE Okine Sans", sans-serif';
+           Pixels next to empty space are letter-edge atoms. Outline
+           lines (Salauddin / With) keep only a faint interior, so
+           they still read as outline type built from atoms. */
+        function sampleHeading(lines, rng, opts) {
           var c = document.createElement("canvas");
           var ctx = c.getContext("2d", { willReadFrequently: true });
-          ctx.font = font;
-          try { ctx.letterSpacing = "3px"; } catch (err) {}
+          setSampleFont(ctx, opts.lsSample);
           var cap = ctx.measureText("H").actualBoundingBoxAscent || FONT_PX * 0.7;
           var widths = lines.map(function (line) { return ctx.measureText(line).width; });
           var maxW = Math.max.apply(null, widths);
           var pad = 26;
-          var lineAdvance = cap * LINE_H;
+          var lineAdvance = cap * opts.lineAdvance;
           c.width = Math.ceil(maxW + pad * 2);
           c.height = Math.ceil(pad * 2 + cap + (lines.length - 1) * lineAdvance + 8);
-          ctx.font = font;
-          try { ctx.letterSpacing = "3px"; } catch (err) {}
+          setSampleFont(ctx, opts.lsSample);
           ctx.fillStyle = "#fff";
           ctx.textBaseline = "alphabetic";
           lines.forEach(function (line, li) {
@@ -4059,9 +4107,9 @@
             if (x < 0 || y < 0 || x >= c.width || y >= c.height) return 0;
             return img[(y * c.width + x) * 4 + 3];
           }
-          var textH = 1 + (lines.length - 1) * LINE_H;
+          var textH = 1 + (lines.length - 1) * opts.lineAdvance;
           var headingW = maxW / cap;
-          var step = 4;
+          var step = opts.step;
           var targets = [], edges = [];
           for (var y = pad - step; y < c.height - pad + step; y += step) {
             for (var x = pad - step; x < c.width - pad + step; x += step) {
@@ -4070,13 +4118,14 @@
               var isEdge =
                 alphaAt(x - probe, y) < 140 || alphaAt(x + probe, y) < 140 ||
                 alphaAt(x, y - probe) < 140 || alphaAt(x, y + probe) < 140;
+              var outlineInner = opts.outline && !isEdge;
               var p = {
                 x: (x - pad) / cap - headingW / 2,
                 y: textH / 2 - (y - pad) / cap,
                 z: (rng() - 0.5) * 0.18,
                 edge: isEdge ? 1 : 0,
-                alpha: isEdge ? 0.96 : 0.9,
-                size: (isEdge ? 0.052 : 0.047) * (0.85 + rng() * 0.35)
+                alpha: outlineInner ? 0.15 : (isEdge ? 0.96 : 0.9),
+                size: (isEdge ? 0.052 : 0.047) * (outlineInner ? 0.8 : 1) * (0.85 + rng() * 0.35)
               };
               targets.push(p);
               if (isEdge) edges.push(p);
@@ -4084,7 +4133,7 @@
           }
           /* Light atom touch: a sparse halo of atoms hovering just
              off the letter edges, never settling into the solid. */
-          var halo = Math.min(300, Math.round(edges.length * 0.22));
+          var halo = Math.min(opts.haloCap, Math.round(edges.length * 0.22));
           for (var i = 0; i < halo && edges.length; i++) {
             var src = edges[Math.floor(rng() * edges.length)];
             var ang = rng() * Math.PI * 2;
@@ -4112,6 +4161,7 @@
           "uniform float uTime;",
           "uniform float uCapPx;",
           "uniform float uDpr;",
+          "uniform float uSizeBoost;",
           "varying float vAlpha;",
           "void main() {",
           "  float t = clamp((uProgress - aDelay) / 0.62, 0.0, 1.0);",
@@ -4129,7 +4179,7 @@
           "  vAlpha = aAlpha * mix(0.5, 1.0, e) * mix(1.0, twinkle, settled * (0.3 + 0.7 * aEdge));",
           "  vec4 mv = modelViewMatrix * vec4(pos, 1.0);",
           "  gl_Position = projectionMatrix * mv;",
-          "  gl_PointSize = max(aSize * uCapPx * uDpr * mix(0.72, 1.0, e), 1.0);",
+          "  gl_PointSize = max(aSize * uSizeBoost * uCapPx * uDpr * mix(0.72, 1.0, e), 1.0);",
           "}"
         ].join("\n");
         var FRAG = [
@@ -4144,10 +4194,94 @@
           "}"
         ].join("\n");
 
-        var headings = headingEls.map(function (el, hi) {
-          var lines = el.getAttribute("data-lines").split("|");
-          var rng = mulberry32(90210 + hi * 1317);
-          var sampled = sampleHeading(lines, rng);
+        /* Per-kind treatment: particle density, scatter spread, build
+           duration and resting tilt. Project headings keep the exact
+           treatment they already had; small sub-headings get fewer,
+           relatively larger atoms so they stay legible. */
+        var KINDS = {
+          hero:    { step: 5, haloCap: 260, scatterX: 1.55, scatterY: 0.75, clampY: 0.72, duration: 1.7,  baseX: 0.05, baseY: -0.1,  enterAt: 0.22, leaveAt: 0.05 },
+          contact: { step: 5, haloCap: 260, scatterX: 1.55, scatterY: 0.75, clampY: 0.72, duration: 1.55, baseX: 0.05, baseY: -0.1,  enterAt: 0.22, leaveAt: 0.05 },
+          section: { step: 5, haloCap: 260, scatterX: 1.5,  scatterY: 0.72, clampY: 0.7,  duration: 1.4,  baseX: 0.05, baseY: -0.1,  enterAt: 0.25, leaveAt: 0.05 },
+          sub:     { step: 7, haloCap: 130, scatterX: 1.15, scatterY: 0.62, clampY: 0.62, duration: 1.15, baseX: 0.03, baseY: -0.06, enterAt: 0.32, leaveAt: 0.06 },
+          project: { step: 4, haloCap: 300, scatterX: 2.7,  scatterY: 1.0,  clampY: 0.62, duration: 1.35, baseX: BASE_X, baseY: BASE_Y, enterAt: 0.3, leaveAt: 0.07 }
+        };
+
+        function styleInfo(el) {
+          var cs = window.getComputedStyle(el);
+          var fontSize = parseFloat(cs.fontSize) || 32;
+          var lineHeight = parseFloat(cs.lineHeight);
+          if (!lineHeight || isNaN(lineHeight)) lineHeight = fontSize * 1.15;
+          var letterSpacing = parseFloat(cs.letterSpacing);
+          if (!letterSpacing || isNaN(letterSpacing)) letterSpacing = 0;
+          return {
+            fontSize: fontSize,
+            lineHeightRatio: lineHeight / fontSize,
+            letterSpacing: letterSpacing,
+            uppercase: cs.textTransform === "uppercase",
+            align: (cs.textAlign === "right" || cs.textAlign === "end") ? "right"
+              : (cs.textAlign === "center" ? "center" : "left")
+          };
+        }
+
+        /* Inventory: hero/contact headings build line by line (keeping
+           their line offsets and outline lines); every other h2/h3 is
+           one unit. That covers the hero name, About / Stack /
+           Projects / What I Do, all detail, tech and service
+           sub-headings, the five project headings and Build With
+           DharaDev — every heading element on the page. */
+        var specs = [];
+        headingEls.forEach(function (headingEl) {
+          var lineEls = Array.prototype.slice.call(headingEl.querySelectorAll(":scope > .line"));
+          if (lineEls.length > 1) {
+            var kind = headingEl.classList.contains("hero-name") ? "hero" : "contact";
+            lineEls.forEach(function (lineEl, li) {
+              specs.push({ el: lineEl, headingEl: headingEl, kind: kind, delayMs: li * (kind === "hero" ? 170 : 130) });
+            });
+          } else if (headingEl.classList.contains("project-title-3d")) {
+            specs.push({ el: headingEl, headingEl: headingEl, kind: "project", delayMs: 0 });
+          } else if (headingEl.tagName === "H2") {
+            specs.push({ el: headingEl, headingEl: headingEl, kind: "section", delayMs: 0 });
+          } else {
+            specs.push({ el: headingEl, headingEl: headingEl, kind: "sub", delayMs: (specs.length % 4) * 55 });
+          }
+        });
+
+        function enhance(spec) {
+          var el = spec.el;
+          el.classList.add("atom-heading");
+          if (spec.kind === "project") {
+            var stage0 = el.querySelector(".title-3d-stage");
+            var canvas0 = el.querySelector(".title-3d-canvas");
+            var fallback0 = el.querySelector(".title-3d-fallback");
+            if (stage0) stage0.classList.add("atom-heading-stage");
+            if (canvas0) canvas0.classList.add("atom-heading-canvas");
+            if (fallback0) fallback0.classList.add("atom-heading-fallback");
+            return { canvas: canvas0, stage: stage0 };
+          }
+          var fallback = document.createElement("span");
+          fallback.className = "atom-heading-fallback";
+          while (el.firstChild) fallback.appendChild(el.firstChild);
+          el.appendChild(fallback);
+          var stage = document.createElement("span");
+          stage.className = "atom-heading-stage";
+          stage.setAttribute("aria-hidden", "true");
+          var canvas = document.createElement("canvas");
+          canvas.className = "atom-heading-canvas";
+          stage.appendChild(canvas);
+          el.appendChild(stage);
+          return { canvas: canvas, stage: stage };
+        }
+
+        function buildGeometry(h) {
+          var kind = KINDS[h.kind];
+          var rng = mulberry32(90210 + h.index * 1317);
+          var sampled = sampleHeading(h.lines, rng, {
+            step: kind.step,
+            haloCap: kind.haloCap,
+            outline: h.outline,
+            lsSample: h.kind === "project" ? 3 : h.letterSpacing / h.fontSize * FONT_PX,
+            lineAdvance: h.kind === "project" ? 1.18 : h.lineHeightRatio / capRatio
+          });
           var targets = sampled.targets;
           var count = targets.length;
           var pos = new Float32Array(count * 3);
@@ -4161,10 +4295,10 @@
             pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z;
             /* Scattered start: spread through the 3D space around
                the heading, wider than tall, with real depth. */
-            var dx = ((rng() + rng() + rng()) / 1.5 - 1) * 2.7;
-            var dy = ((rng() + rng() + rng()) / 1.5 - 1) * 1.0;
+            var dx = ((rng() + rng() + rng()) / 1.5 - 1) * kind.scatterX;
+            var dy = ((rng() + rng() + rng()) / 1.5 - 1) * kind.scatterY;
             scatter[i * 3] = p.x + dx;
-            scatter[i * 3 + 1] = clamp(p.y + dy, -sampled.textH / 2 - 0.62, sampled.textH / 2 + 0.62);
+            scatter[i * 3 + 1] = clamp(p.y + dy, -sampled.textH / 2 - kind.clampY, sampled.textH / 2 + kind.clampY);
             scatter[i * 3 + 2] = (rng() - 0.5) * 2.8;
             delay[i] = clamp(((p.x / Math.max(sampled.headingW, 0.001)) + 0.5) * 0.2 + rng() * 0.17, 0, 0.38);
             seed[i] = rng();
@@ -4180,49 +4314,106 @@
           geo.setAttribute("aEdge", new THREE.BufferAttribute(edge, 1));
           geo.setAttribute("aAlpha", new THREE.BufferAttribute(alpha, 1));
           geo.setAttribute("aSize", new THREE.BufferAttribute(size, 1));
-          var material = new THREE.ShaderMaterial({
-            vertexShader: VERT,
-            fragmentShader: FRAG,
-            transparent: true,
-            depthWrite: false,
-            uniforms: {
-              uProgress: { value: reduced ? 1 : 0 },
-              uTime: { value: 0 },
-              uCapPx: { value: 48 },
-              uDpr: { value: 1 }
-            }
-          });
-          var points = new THREE.Points(geo, material);
-          points.frustumCulled = false;
-          var group = new THREE.Group();
-          group.visible = false;
-          group.add(points);
-          scene.add(group);
-          var canvas = el.querySelector(".title-3d-canvas");
-          return {
-            el: el, canvas: canvas, ctx: canvas.getContext("2d"),
-            card: el.closest(".project-card"),
-            lines: lines, headingW: sampled.headingW, textH: sampled.textH,
-            group: group, material: material, particles: count,
-            cssW: 0, cssH: 0, capPx: 0, dpr: 1,
+          h.headingW = sampled.headingW;
+          h.textH = sampled.textH;
+          h.particles = count;
+          if (h.points) {
+            h.points.geometry.dispose();
+            h.points.geometry = geo;
+          } else {
+            h.material = new THREE.ShaderMaterial({
+              vertexShader: VERT,
+              fragmentShader: FRAG,
+              transparent: true,
+              depthWrite: false,
+              uniforms: {
+                uProgress: { value: reduced ? 1 : 0 },
+                uTime: { value: 0 },
+                uCapPx: { value: 48 },
+                uDpr: { value: 1 },
+                uSizeBoost: { value: 1 }
+              }
+            });
+            h.points = new THREE.Points(geo, h.material);
+            h.points.frustumCulled = false;
+            h.group = new THREE.Group();
+            h.group.visible = false;
+            h.group.add(h.points);
+            scene.add(h.group);
+          }
+        }
+
+        var headings = specs.map(function (spec, hi) {
+          var text = spec.el.textContent.replace(/\s+/g, " ").trim();
+          var info = styleInfo(spec.headingEl);
+          var outline = !!spec.el.querySelector(".outline-text");
+          var parts = enhance(spec);
+          var displayText = info.uppercase ? text.toUpperCase() : text;
+          var lines;
+          if (spec.kind === "project") {
+            lines = spec.el.getAttribute("data-lines").split("|");
+          } else if (spec.kind === "hero" || spec.kind === "contact") {
+            lines = [displayText];
+          } else {
+            lines = wrapLines(displayText, spec.el.clientWidth, info.fontSize, info.letterSpacing);
+          }
+          var h = {
+            index: hi, el: spec.el, headingEl: spec.headingEl, kind: spec.kind,
+            name: spec.el.getAttribute("aria-label") || text,
+            text: displayText, lines: lines, outline: outline,
+            fontSize: info.fontSize, lineHeightRatio: info.lineHeightRatio,
+            letterSpacing: info.letterSpacing, align: info.align,
+            canvas: parts.canvas, stage: parts.stage,
+            ctx: parts.canvas.getContext("2d"),
+            card: spec.el.closest ? spec.el.closest(".project-card") : null,
+            delayMs: spec.delayMs, startAt: 0,
+            cssW: 0, cssH: 0, capPx: 0, dpr: 1, pad: 0,
             progress: reduced ? 1 : 0, target: reduced ? 1 : 0, area: 0,
-            rotX: BASE_X, rotY: BASE_Y, hoverX: 0, hoverY: 0
+            rotX: KINDS[spec.kind].baseX, rotY: KINDS[spec.kind].baseY,
+            hoverX: 0, hoverY: 0, rect: null, near: false
           };
+          buildGeometry(h);
+          return h;
         });
 
-        /* Size a heading to its card: long names scale down to fit,
-           short names keep the same big cap height. */
+        /* Size a heading to its box, keeping the original text height
+           so nothing shifts when atoms replace the plain text. The
+           canvas gets extra vertical room (cancelled by negative
+           margins) for atoms to fly in from above and below. */
         function sizeHeading(h) {
           var w = h.el.clientWidth;
           if (w < 40) return false;
-          var targetCap = clamp(w * 0.075, 36, 52);
-          h.capPx = Math.min(targetCap, (w - 18) / h.headingW);
-          h.cssW = w;
-          h.cssH = Math.round(h.capPx * (h.lines.length === 1 ? 1.54 : 2.72));
-          h.dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+          if (h.kind === "project") {
+            var targetCap = clamp(w * 0.075, 36, 52);
+            h.capPx = Math.min(targetCap, (w - 18) / h.headingW);
+            h.cssW = w;
+            h.cssH = Math.round(h.capPx * (h.lines.length === 1 ? 1.54 : 2.72));
+            h.pad = 0;
+            h.dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+          } else {
+            var info = styleInfo(h.headingEl);
+            h.fontSize = info.fontSize;
+            h.lineHeightRatio = info.lineHeightRatio;
+            h.letterSpacing = info.letterSpacing;
+            h.align = info.align;
+            h.capPx = info.fontSize * capRatio;
+            var textWpx = h.headingW * h.capPx;
+            if (textWpx > w - 2) h.capPx *= (w - 2) / textWpx;
+            var scale = h.capPx / (info.fontSize * capRatio);
+            var contentH = info.fontSize * info.lineHeightRatio * h.lines.length * scale;
+            h.pad = Math.round(clamp(h.capPx * 0.55, 12, 64));
+            h.cssW = w;
+            h.cssH = Math.round(contentH + h.pad * 2);
+            h.dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+            if (h.stage) {
+              h.stage.style.marginTop = (-h.pad) + "px";
+              h.stage.style.marginBottom = (-h.pad) + "px";
+            }
+          }
           h.canvas.style.height = h.cssH + "px";
-          h.canvas.width = Math.round(w * h.dpr);
-          h.canvas.height = Math.round(h.cssH * h.dpr);
+          var bw = Math.round(w * h.dpr), bh = Math.round(h.cssH * h.dpr);
+          if (h.canvas.width !== bw) h.canvas.width = bw;
+          if (h.canvas.height !== bh) h.canvas.height = bh;
           return true;
         }
 
@@ -4236,59 +4427,84 @@
           h.group.rotation.set(rotX, rotY, 0);
           var viewW = h.cssW / h.capPx;
           var viewH = h.cssH / h.capPx;
-          h.group.position.x = -viewW / 2 +
-            (h.headingW / 2) * Math.cos(rotY) + 0.1;
-          h.group.position.y = 0.03;
+          var halfText = (h.headingW / 2) * Math.cos(rotY);
+          if (h.align === "right") {
+            h.group.position.x = viewW / 2 - halfText - 0.1;
+          } else if (h.align === "center") {
+            h.group.position.x = 0;
+          } else {
+            h.group.position.x = -viewW / 2 + halfText + 0.1;
+          }
+          h.group.position.y = h.kind === "project" ? 0.03 : 0.02;
           h.material.uniforms.uProgress.value = h.progress;
           h.material.uniforms.uTime.value = reduced ? 0 : timeSec;
           h.material.uniforms.uCapPx.value = h.capPx;
           h.material.uniforms.uDpr.value = h.dpr;
+          h.material.uniforms.uSizeBoost.value =
+            h.kind === "project" ? 1 : clamp(40 / h.capPx, 1, 2.1);
           camera.left = -viewW / 2; camera.right = viewW / 2;
           camera.top = viewH / 2; camera.bottom = -viewH / 2;
           camera.position.set(0, 0.2, 24);
           camera.lookAt(0, 0, 0);
           camera.updateProjectionMatrix();
-          if (renderer.domElement.width !== h.canvas.width ||
-              renderer.domElement.height !== h.canvas.height) {
-            renderer.setSize(h.canvas.width, h.canvas.height, false);
+          /* Shared renderer, grown only as needed; each heading is
+             painted into a scissored viewport and copied to its own
+             canvas, so several near headings never force a resize. */
+          if (renderer.domElement.width < h.canvas.width ||
+              renderer.domElement.height < h.canvas.height) {
+            renderer.setSize(
+              Math.max(renderer.domElement.width, h.canvas.width),
+              Math.max(renderer.domElement.height, h.canvas.height),
+              false
+            );
           }
+          renderer.setViewport(0, 0, h.canvas.width, h.canvas.height);
+          renderer.setScissor(0, 0, h.canvas.width, h.canvas.height);
+          renderer.setScissorTest(true);
           renderer.render(scene, camera);
           h.ctx.clearRect(0, 0, h.canvas.width, h.canvas.height);
-          h.ctx.drawImage(renderer.domElement, 0, 0);
+          h.ctx.drawImage(
+            renderer.domElement,
+            0, renderer.domElement.height - h.canvas.height,
+            h.canvas.width, h.canvas.height,
+            0, 0, h.canvas.width, h.canvas.height
+          );
           h.el.classList.add("is-3d");
           h.el.classList.add("is-atom");
           return true;
         }
-        function renderAll(timeSec) {
+        function renderNear(timeSec) {
           headings.forEach(function (h) {
-            try { if (sizeHeading(h)) renderHeading(h, timeSec || 0); }
-            catch (err) { h.el.classList.remove("is-3d"); h.el.classList.remove("is-atom"); }
+            try {
+              if ((reduced || visibility(h).near) && sizeHeading(h)) renderHeading(h, timeSec || 0);
+            } catch (err) { h.el.classList.remove("is-3d"); h.el.classList.remove("is-atom"); }
           });
         }
 
         /* How much of the heading is on screen right now (the rail
-           clips horizontally, the page vertically). */
+           clips project headings horizontally, the page vertically). */
         function visibility(h) {
           var r = h.el.getBoundingClientRect();
-          if (!r.width || !r.height) return { area: 0, near: false };
+          h.rect = r;
+          if (!r.width || !r.height) { h.near = false; return { area: 0, near: false }; }
           var ox = Math.max(0, Math.min(r.right, window.innerWidth) - Math.max(r.left, 0));
           var oy = Math.max(0, Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0));
-          return {
-            area: (ox * oy) / (r.width * r.height),
-            near: r.bottom > -24 && r.top < window.innerHeight + 24 &&
-                  r.right > -24 && r.left < window.innerWidth + 24
-          };
+          h.near = r.bottom > -24 && r.top < window.innerHeight + 24 &&
+                   r.right > -24 && r.left < window.innerWidth + 24;
+          return { area: (ox * oy) / (r.width * r.height), near: h.near };
         }
-        /* Tilt target from where the card sits on screen, so the
-           depth turns gently as the rail / page scrolls past it. */
+        /* Tilt target from where the heading sits on screen, so the
+           depth turns gently as the page / rail scrolls past it. */
         function targetFor(h) {
-          if (reduced || !h.card) return { x: BASE_X, y: BASE_Y };
-          var r = h.card.getBoundingClientRect();
+          var kind = KINDS[h.kind];
+          if (reduced || !h.rect || !h.rect.width) return { x: kind.baseX, y: kind.baseY };
+          var r = (h.kind === "project" && h.card) ? h.card.getBoundingClientRect() : h.rect;
           var dx = clamp((r.left + r.width / 2 - window.innerWidth / 2) / window.innerWidth, -0.7, 0.7);
           var dy = clamp((r.top + r.height / 2 - window.innerHeight / 2) / window.innerHeight, -0.7, 0.7);
+          var sway = h.kind === "sub" ? 0.6 : 1;
           return {
-            x: BASE_X - dy * 0.07 + h.hoverX,
-            y: BASE_Y + dx * 0.16 + h.hoverY
+            x: kind.baseX - dy * 0.07 * sway + h.hoverX,
+            y: kind.baseY + dx * 0.16 * sway + h.hoverY
           };
         }
 
@@ -4299,6 +4515,15 @@
         }
         function step(now) {
           rafId = 0;
+          /* Behind the loader the hero atoms wait scattered; they
+             gather as the curtain opens. Replay resets them. */
+          if (!entered()) {
+            headings.forEach(function (h) {
+              if (h.kind === "hero") { h.progress = 0; h.target = 0; h.startAt = 0; }
+            });
+            lastTime = 0;
+            return;
+          }
           var dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0.016;
           lastTime = now;
           var anyNear = false, anyMoving = false;
@@ -4306,14 +4531,23 @@
             var vis = visibility(h);
             h.area = vis.area;
             if (vis.near) anyNear = true;
-            /* Gather when the card becomes active; break apart as
-               it leaves (hysteresis so it does not flicker). */
-            if (vis.area > 0.3) h.target = 1;
-            else if (vis.area < 0.07) h.target = 0;
+            /* Gather when the heading becomes active; break apart as
+               it leaves (hysteresis so it does not flicker). Lines of
+               the hero/contact headings stagger their build. */
+            var kind = KINDS[h.kind];
+            var next = h.target;
+            if (vis.area > kind.enterAt) next = 1;
+            else if (vis.area < kind.leaveAt) next = 0;
+            if (next !== h.target) {
+              h.target = next;
+              h.startAt = next === 1 ? now + h.delayMs : 0;
+            }
             if (vis.area === 0 && h.target === 0) h.progress = 0;
-            else if (h.progress !== h.target) {
-              var speed = h.target > h.progress ? dt / 1.35 : dt / 0.9;
+            else if (h.progress !== h.target && now >= h.startAt) {
+              var speed = h.target > h.progress ? dt / kind.duration : dt / 0.9;
               h.progress = clamp(h.progress + (h.target > h.progress ? speed : -speed), 0, 1);
+              anyMoving = true;
+            } else if (h.progress !== h.target) {
               anyMoving = true;
             }
             var t = targetFor(h);
@@ -4325,7 +4559,11 @@
           if (anyNear && (anyMoving || now - lastRender >= 33)) {
             lastRender = now;
             headings.forEach(function (h) {
-              if (visibility(h).near) renderHeading(h, now / 1000);
+              if (!h.near) return;
+              try {
+                if (!h.cssW || Math.abs(h.cssW - h.el.clientWidth) > 2) sizeHeading(h);
+                renderHeading(h, now / 1000);
+              } catch (err) { h.el.classList.remove("is-3d"); h.el.classList.remove("is-atom"); }
             });
           }
           if (anyNear || anyMoving) wake();
@@ -4334,10 +4572,13 @@
 
         window.__ssbAtomTitles = {
           count: headings.length,
+          projectCount: headings.filter(function (h) { return h.kind === "project"; }).length,
           states: function () {
             return headings.map(function (h) {
               return {
-                name: h.el.getAttribute("aria-label"),
+                name: h.name,
+                kind: h.kind,
+                lines: h.lines.slice(),
                 progress: Math.round(h.progress * 1000) / 1000,
                 target: h.target,
                 area: Math.round(h.area * 1000) / 1000,
@@ -4356,15 +4597,20 @@
           }
         };
 
-        /* First paint: scattered atoms, ready to gather on entry
-           (or the settled heading, static, for reduced motion). */
+        /* First paint: scattered atoms for whatever is already near
+           (the hero, behind the loader), ready to gather on entry.
+           Off-screen headings keep their plain text until they near;
+           reduced motion paints every settled heading, static. */
         (function paintFirst(i) {
           if (i >= headings.length) { wake(); return; }
+          var h = headings[i];
           try {
-            if (sizeHeading(headings[i])) renderHeading(headings[i], 0);
+            if ((reduced || h.kind === "hero" || visibility(h).near) && sizeHeading(h)) {
+              renderHeading(h, 0);
+            }
           } catch (err) {
-            headings[i].el.classList.remove("is-3d");
-            headings[i].el.classList.remove("is-atom");
+            h.el.classList.remove("is-3d");
+            h.el.classList.remove("is-atom");
           }
           requestAnimationFrame(function () { paintFirst(i + 1); });
         })(0);
@@ -4374,16 +4620,24 @@
           var rail = document.getElementById("project-rail");
           if (scroller) scroller.addEventListener("scroll", wake, { passive: true });
           if (rail) rail.addEventListener("scroll", wake, { passive: true });
+          /* Loader handoff / replay: gather or reset the hero name. */
+          if ("MutationObserver" in window) {
+            new MutationObserver(wake).observe(document.body, {
+              attributes: true, attributeFilter: ["class"]
+            });
+          }
           if (finePointer) {
             headings.forEach(function (h) {
-              if (!h.card) return;
-              h.card.addEventListener("pointermove", function (e) {
-                var r = h.card.getBoundingClientRect();
+              var hoverEl = h.kind === "project" ? h.card
+                : (h.kind === "sub" ? null : h.el);
+              if (!hoverEl) return;
+              hoverEl.addEventListener("pointermove", function (e) {
+                var r = hoverEl.getBoundingClientRect();
                 h.hoverY = ((e.clientX - r.left) / r.width - 0.5) * 0.14;
                 h.hoverX = -((e.clientY - r.top) / r.height - 0.5) * 0.09;
                 wake();
               }, { passive: true });
-              h.card.addEventListener("pointerleave", function () {
+              hoverEl.addEventListener("pointerleave", function () {
                 h.hoverX = 0; h.hoverY = 0; wake();
               });
             });
@@ -4397,7 +4651,7 @@
               headings.forEach(function (h) {
                 if (h.card && h.card.hidden && !reduced) { h.progress = 0; h.target = 0; }
               });
-              renderAll(performance.now() / 1000);
+              renderNear(performance.now() / 1000);
               wake();
             });
           });
@@ -4406,12 +4660,26 @@
         window.addEventListener("resize", function () {
           clearTimeout(resizeTimer);
           resizeTimer = setTimeout(function () {
-            renderAll(performance.now() / 1000);
+            /* Re-wrap sub/section headings if the new width changes
+               their line breaks, then repaint what is near. */
+            headings.forEach(function (h) {
+              if (h.kind === "project" || h.kind === "hero" || h.kind === "contact") return;
+              var info = styleInfo(h.headingEl);
+              var lines = wrapLines(h.text, h.el.clientWidth, info.fontSize, info.letterSpacing);
+              if (lines.join("|") !== h.lines.join("|")) {
+                h.lines = lines;
+                h.fontSize = info.fontSize;
+                h.lineHeightRatio = info.lineHeightRatio;
+                h.letterSpacing = info.letterSpacing;
+                try { buildGeometry(h); } catch (err) { /* keep old atoms */ }
+              }
+            });
+            renderNear(performance.now() / 1000);
             wake();
           }, 130);
         });
         window.addEventListener("load", function () {
-          renderAll(performance.now() / 1000);
+          renderNear(performance.now() / 1000);
           wake();
         });
        }
