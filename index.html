@@ -1455,10 +1455,11 @@
         line-height: 0.98;
         text-transform: uppercase;
       }
-      /* Project headings as real extruded 3D Okine letters (rendered
-         per heading into the canvas below). The plain heading text
-         stays visible until the first 3D frame paints, and remains
-         the accessible name afterwards. */
+      /* Project headings built from atoms: scattered atoms gather
+         into the Okine letter shapes in the canvas below when a
+         card becomes active, and break apart as it leaves. The
+         plain heading text stays visible until the first atom
+         frame paints, and remains the accessible name afterwards. */
       .project-title-3d { position: relative; }
       .title-3d-stage { display: none; position: relative; }
       .project-title-3d.is-3d .title-3d-stage { display: block; }
@@ -1468,21 +1469,6 @@
         overflow: hidden;
         clip: rect(0 0 0 0);
         white-space: nowrap;
-      }
-      /* Light atom speckle behind/around the solid 3D letters. */
-      .title-3d-stage::before {
-        content: "";
-        position: absolute;
-        inset: -4px -6px;
-        background-image:
-          radial-gradient(circle, rgba(255,255,255,0.6) 0 1px, transparent 1.7px),
-          radial-gradient(circle, rgba(255,255,255,0.38) 0 0.8px, transparent 1.5px);
-        background-size: 19px 19px, 29px 29px;
-        background-position: 2px 5px, 13px 16px;
-        opacity: 0.26;
-        -webkit-mask-image: linear-gradient(90deg, #000 0%, rgba(0,0,0,0.55) 62%, transparent 98%);
-        mask-image: linear-gradient(90deg, #000 0%, rgba(0,0,0,0.55) 62%, transparent 98%);
-        pointer-events: none;
       }
       .title-3d-canvas {
         position: relative;
@@ -4004,132 +3990,35 @@
         };
       })();
     </script>
-    <!-- Project headings in real 3D: the same extruded Okine glyph
-         geometry as the intro letters (white lit faces, grey sides,
-         bevel, soft shadow), rendered per heading by one shared
-         WebGL renderer into each heading's canvas. A light scatter
-         of atom dots floats around the letters. Plain heading text
-         remains the fallback and the accessible name. -->
+    <!-- Project headings built from atoms: scattered atoms in 3D
+         space fly in and gather into the Okine letter shapes when a
+         card becomes active in the rail, settle readable with a
+         light atom shimmer at the letter edges, and break apart
+         again as the card leaves. One shared WebGL renderer paints
+         each heading's canvas; plain heading text remains the
+         fallback and the accessible name. -->
     <script>
       (function () {
-       function initTitle3D() {
+       function initAtomTitles() {
         var headingEls = Array.prototype.slice.call(
           document.querySelectorAll(".project-title-3d[data-lines]")
         );
         if (!headingEls.length || typeof THREE === "undefined") return;
         var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         var finePointer = window.matchMedia("(pointer: fine)").matches;
-
-        /* Real MADE Okine Sans Bold glyph outlines (advance + path,
-           cap height 70 units) for the letters the project names
-           need — extracted from the same font file the intro uses. */
-        var GLYPHS = {"A":{"a":74.7,"c":"M 1.0 0.0 L 20.2 0.0 L 24.9 -13.8 L 49.7 -13.8 L 54.4 0.0 L 73.7 0.0 L 47.0 -70.0 L 27.6 -70.0 Z M 30.1 -29.0 L 37.3 -50.0 L 44.5 -29.0 Z"},"C":{"a":69.9,"c":"M 38.4 1.2 C 51.1 1.2 62.4 -5.4 68.9 -15.3 L 54.1 -25.2 C 50.8 -20.1 45.0 -16.6 38.4 -16.6 C 28.1 -16.6 19.8 -24.8 19.8 -35.0 C 19.8 -45.2 28.1 -53.4 38.4 -53.4 C 44.7 -53.4 50.4 -50.2 53.7 -45.4 L 68.5 -55.3 C 61.9 -64.9 50.9 -71.2 38.4 -71.2 C 18.3 -71.2 2.0 -55.1 2.0 -35.0 C 2.0 -14.9 18.3 1.2 38.4 1.2 Z"},"D":{"a":68.1,"c":"M 5.0 0.0 L 28.8 0.0 C 50.0 0.0 66.1 -14.4 66.1 -35.0 C 66.1 -55.6 50.0 -70.0 28.8 -70.0 L 5.0 -70.0 Z M 22.8 -17.8 L 22.8 -52.2 L 28.8 -52.2 C 40.4 -52.2 47.9 -45.4 47.9 -35.0 C 47.9 -24.6 40.4 -17.8 28.8 -17.8 Z"},"E":{"a":53.7,"c":"M 5.0 0.0 L 49.7 0.0 L 49.7 -16.9 L 22.8 -16.9 L 22.8 -27.9 L 47.0 -27.9 L 47.0 -43.0 L 22.8 -43.0 L 22.8 -53.1 L 48.8 -53.1 L 48.8 -70.0 L 5.0 -70.0 Z"},"G":{"a":76.0,"c":"M 38.4 1.2 C 59.1 1.2 74.0 -12.2 74.0 -35.9 L 74.0 -40.8 L 34.8 -40.8 L 34.8 -26.6 L 54.8 -26.6 C 52.3 -19.7 46.3 -16.6 38.4 -16.6 C 28.1 -16.6 19.8 -24.8 19.8 -35.0 C 19.8 -45.2 28.1 -53.4 38.4 -53.4 C 44.7 -53.4 50.4 -50.2 53.7 -45.4 L 68.5 -55.3 C 61.9 -64.9 50.9 -71.2 38.4 -71.2 C 18.3 -71.2 2.0 -55.1 2.0 -35.0 C 2.0 -14.9 18.3 1.2 38.4 1.2 Z"},"H":{"a":73.0,"c":"M 5.0 0.0 L 22.8 0.0 L 22.8 -26.5 L 50.2 -26.5 L 50.2 0.0 L 68.0 0.0 L 68.0 -70.0 L 50.2 -70.0 L 50.2 -43.5 L 22.8 -43.5 L 22.8 -70.0 L 5.0 -70.0 Z"},"I":{"a":27.8,"c":"M 5.0 0.0 L 22.8 0.0 L 22.8 -70.0 L 5.0 -70.0 Z"},"K":{"a":64.5,"c":"M 5.0 0.0 L 22.8 0.0 L 22.8 -31.1 L 42.8 0.0 L 64.5 0.0 L 41.5 -35.9 L 62.6 -70.0 L 42.9 -70.0 L 22.8 -37.3 L 22.8 -70.0 L 5.0 -70.0 Z"},"L":{"a":53.7,"c":"M 5.0 0.0 L 49.7 0.0 L 49.7 -16.9 L 22.8 -16.9 L 22.8 -70.0 L 5.0 -70.0 Z"},"M":{"a":79.8,"c":"M 5.0 0.0 L 22.8 0.0 L 22.8 -43.5 L 35.9 -24.1 L 44.0 -24.1 L 57.0 -43.5 L 57.0 0.0 L 74.8 0.0 L 74.8 -70.0 L 56.4 -70.0 L 39.9 -45.3 L 23.4 -70.0 L 5.0 -70.0 Z"},"O":{"a":76.8,"c":"M 38.4 1.2 C 58.4 1.2 74.8 -14.9 74.8 -35.0 C 74.8 -55.1 58.4 -71.2 38.4 -71.2 C 18.3 -71.2 2.0 -55.1 2.0 -35.0 C 2.0 -14.9 18.3 1.2 38.4 1.2 Z M 19.8 -35.0 C 19.8 -45.2 28.1 -53.4 38.4 -53.4 C 48.6 -53.4 57.0 -45.2 57.0 -35.0 C 57.0 -24.8 48.6 -16.6 38.4 -16.6 C 28.1 -16.6 19.8 -24.8 19.8 -35.0 Z"},"P":{"a":59.4,"c":"M 5.0 0.0 L 22.8 0.0 L 22.8 -21.3 L 29.1 -21.3 C 45.1 -21.3 56.4 -29.3 56.4 -45.2 C 56.4 -61.1 45.1 -70.0 29.1 -70.0 L 5.0 -70.0 Z M 22.8 -37.3 L 22.8 -53.1 L 29.1 -53.1 C 34.8 -53.1 38.3 -50.1 38.3 -45.2 C 38.3 -40.2 34.8 -37.3 29.1 -37.3 Z"},"R":{"a":62.5,"c":"M 5.0 0.0 L 22.8 0.0 L 22.8 -23.1 L 28.2 -23.1 L 41.7 0.0 L 62.0 0.0 L 45.7 -27.2 C 51.8 -31.0 55.4 -37.2 55.4 -46.1 C 55.4 -61.5 44.2 -70.0 28.2 -70.0 L 5.0 -70.0 Z M 22.8 -39.1 L 22.8 -53.1 L 28.2 -53.1 C 33.8 -53.1 37.4 -51.0 37.4 -46.1 C 37.4 -41.1 33.8 -39.1 28.2 -39.1 Z"},"S":{"a":54.9,"c":"M 27.2 1.2 C 43.0 1.2 51.9 -7.4 51.9 -21.6 C 51.9 -35.3 40.2 -39.9 30.4 -43.3 C 24.0 -45.5 21.7 -47.4 21.7 -50.9 C 21.7 -53.6 23.7 -56.1 27.2 -56.1 C 30.7 -56.1 33.0 -53.7 33.1 -51.0 L 48.6 -53.2 C 47.5 -63.8 38.6 -71.2 26.8 -71.2 C 14.7 -71.2 5.4 -61.8 5.4 -50.0 C 5.4 -39.1 11.1 -32.7 21.4 -28.7 C 30.5 -25.2 34.7 -24.1 34.7 -19.9 C 34.7 -16.9 32.2 -14.1 27.4 -14.1 C 21.1 -14.1 19.1 -18.2 19.0 -21.9 L 3.0 -20.4 C 2.7 -8.3 12.5 1.2 27.2 1.2 Z"},"T":{"a":58.6,"c":"M 20.4 0.0 L 38.2 0.0 L 38.2 -53.1 L 54.6 -53.1 L 54.6 -70.0 L 4.0 -70.0 L 4.0 -53.1 L 20.4 -53.1 Z"},"U":{"a":70.8,"c":"M 35.4 1.2 C 54.1 1.2 65.8 -9.0 65.8 -29.2 L 65.8 -70.0 L 48.0 -70.0 L 48.0 -30.1 C 48.0 -21.4 43.4 -16.6 35.4 -16.6 C 27.4 -16.6 22.9 -21.4 22.9 -30.1 L 22.9 -70.0 L 5.0 -70.0 L 5.0 -29.2 C 5.0 -9.0 16.7 1.2 35.4 1.2 Z"},"V":{"a":74.7,"c":"M 27.6 0.0 L 47.0 0.0 L 73.7 -70.0 L 54.4 -70.0 L 37.3 -20.0 L 20.2 -70.0 L 1.0 -70.0 Z"},"-":{"a":55.3,"c":"M 8.0 -21.3 L 47.3 -21.3 L 47.3 -38.3 L 8.0 -38.3 Z"}};
-        var SPACE = 23.5 / 70;   /* space advance, cap-height units */
-        var TRACK = 0.035;       /* letter-spacing, cap-height units */
         var LINE_H = 1.18;
-        var BASE_Y = -0.36, BASE_X = 0.10;
+        var BASE_Y = -0.14, BASE_X = 0.05;
 
         var renderer;
         try {
           renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         } catch (err) { return; }
         renderer.setPixelRatio(1);
-        renderer.shadowMap.enabled = true;
-        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         renderer.outputColorSpace = THREE.SRGBColorSpace;
-        renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.12;
 
         var scene = new THREE.Scene();
-        try {
-          var dbg = renderer.getContext().getExtension("WEBGL_debug_renderer_info");
-          var rname = dbg ? String(renderer.getContext().getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "";
-          if (/swiftshader|software|llvmpipe/i.test(rname)) throw new Error("software renderer");
-          var pmrem = new THREE.PMREMGenerator(renderer);
-          scene.environment = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
-          scene.environmentIntensity = 0.45;
-        } catch (err) { /* lights alone still carry the letters */ }
         var camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
 
-        scene.add(new THREE.HemisphereLight(0xffffff, 0x1a1a1a, 0.72));
-        var key = new THREE.DirectionalLight(0xffffff, 2.6);
-        key.position.set(4, 6, 7);
-        key.castShadow = true;
-        key.shadow.mapSize.set(1024, 1024);
-        key.shadow.camera.left = -9; key.shadow.camera.right = 9;
-        key.shadow.camera.top = 4; key.shadow.camera.bottom = -4;
-        key.shadow.camera.far = 30;
-        key.shadow.bias = -0.0004;
-        key.shadow.radius = 4;
-        scene.add(key);
-        scene.add(key.target);
-        var fill = new THREE.DirectionalLight(0xe8e8e8, 0.45);
-        fill.position.set(-6, 2, 5);
-        scene.add(fill);
-        var rim = new THREE.DirectionalLight(0xffffff, 1.25);
-        rim.position.set(-2, 4, -6);
-        scene.add(rim);
-
-        /* Bright polished face, darker grey sides — as in the intro. */
-        var faceMat = new THREE.MeshPhysicalMaterial({
-          color: 0xf8f8f8, roughness: 0.2, metalness: 0.08,
-          clearcoat: 0.75, clearcoatRoughness: 0.22
-        });
-        var sideMat = new THREE.MeshPhysicalMaterial({
-          color: 0x6d6d6d, roughness: 0.38, metalness: 0.26,
-          clearcoat: 0.45, clearcoatRoughness: 0.3
-        });
-
-        /* Extrude one glyph outline into a smooth solid letter,
-           cap height = 1 world unit, deep enough to read as 3D. */
-        var geoCache = {};
-        function letterGeometry(ch) {
-          if (geoCache[ch]) return geoCache[ch];
-          var tok = GLYPHS[ch].c.split(" ");
-          var path = new THREE.ShapePath();
-          var i = 0;
-          while (i < tok.length) {
-            var t = tok[i++];
-            if (t === "M") path.moveTo(+tok[i++], -tok[i++]);
-            else if (t === "L") path.lineTo(+tok[i++], -tok[i++]);
-            else if (t === "Q") path.quadraticCurveTo(+tok[i++], -tok[i++], +tok[i++], -tok[i++]);
-            else if (t === "C") path.bezierCurveTo(+tok[i++], -tok[i++], +tok[i++], -tok[i++], +tok[i++], -tok[i++]);
-            else if (t === "Z") path.currentPath.closePath();
-          }
-          var depth = 21;
-          var geo = new THREE.ExtrudeGeometry(path.toShapes(), {
-            depth: depth, steps: 1, curveSegments: 8,
-            bevelEnabled: true, bevelThickness: 2.4, bevelSize: 1.5, bevelSegments: 2
-          });
-          geo.translate(-GLYPHS[ch].a / 2, -35, -depth / 2);
-          geo.scale(1 / 70, 1 / 70, 1 / 70);
-          geoCache[ch] = geo;
-          return geo;
-        }
-        function advanceOf(ch) { return ch === " " ? SPACE : GLYPHS[ch].a / 70; }
-        function lineWidth(line) {
-          var w = TRACK * Math.max(0, line.length - 1);
-          line.split("").forEach(function (ch) { w += advanceOf(ch); });
-          return w;
-        }
-
-        /* Round sprite for the atom dots around the letters. */
-        var sprite = (function () {
-          var c = document.createElement("canvas");
-          c.width = c.height = 64;
-          var ctx = c.getContext("2d");
-          var g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-          g.addColorStop(0, "rgba(255,255,255,1)");
-          g.addColorStop(0.4, "rgba(255,255,255,0.7)");
-          g.addColorStop(1, "rgba(255,255,255,0)");
-          ctx.fillStyle = g;
-          ctx.fillRect(0, 0, 64, 64);
-          return new THREE.CanvasTexture(c);
-        })();
-        var atomMat = new THREE.PointsMaterial({
-          size: 0.034, map: sprite, transparent: true, opacity: 0.5,
-          depthWrite: false, color: 0xffffff
-        });
         function mulberry32(seed) {
           return function () {
             seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
@@ -4138,62 +4027,188 @@
             return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
           };
         }
+        function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+        /* Sample the real Okine Bold heading shape: draw the lines
+           to an offscreen canvas in the loaded font and take the
+           filled pixels as atom targets (cap height = 1 world unit).
+           Pixels next to empty space are letter-edge atoms. */
+        function sampleHeading(lines, rng) {
+          var FONT_PX = 220;
+          var font = '700 ' + FONT_PX + 'px "MADE Okine Sans", sans-serif';
+          var c = document.createElement("canvas");
+          var ctx = c.getContext("2d", { willReadFrequently: true });
+          ctx.font = font;
+          try { ctx.letterSpacing = "3px"; } catch (err) {}
+          var cap = ctx.measureText("H").actualBoundingBoxAscent || FONT_PX * 0.7;
+          var widths = lines.map(function (line) { return ctx.measureText(line).width; });
+          var maxW = Math.max.apply(null, widths);
+          var pad = 26;
+          var lineAdvance = cap * LINE_H;
+          c.width = Math.ceil(maxW + pad * 2);
+          c.height = Math.ceil(pad * 2 + cap + (lines.length - 1) * lineAdvance + 8);
+          ctx.font = font;
+          try { ctx.letterSpacing = "3px"; } catch (err) {}
+          ctx.fillStyle = "#fff";
+          ctx.textBaseline = "alphabetic";
+          lines.forEach(function (line, li) {
+            ctx.fillText(line, pad, pad + cap + li * lineAdvance);
+          });
+          var img = ctx.getImageData(0, 0, c.width, c.height).data;
+          function alphaAt(x, y) {
+            if (x < 0 || y < 0 || x >= c.width || y >= c.height) return 0;
+            return img[(y * c.width + x) * 4 + 3];
+          }
+          var textH = 1 + (lines.length - 1) * LINE_H;
+          var headingW = maxW / cap;
+          var step = 4;
+          var targets = [], edges = [];
+          for (var y = pad - step; y < c.height - pad + step; y += step) {
+            for (var x = pad - step; x < c.width - pad + step; x += step) {
+              if (alphaAt(x, y) < 140) continue;
+              var probe = Math.round(step * 1.7);
+              var isEdge =
+                alphaAt(x - probe, y) < 140 || alphaAt(x + probe, y) < 140 ||
+                alphaAt(x, y - probe) < 140 || alphaAt(x, y + probe) < 140;
+              var p = {
+                x: (x - pad) / cap - headingW / 2,
+                y: textH / 2 - (y - pad) / cap,
+                z: (rng() - 0.5) * 0.18,
+                edge: isEdge ? 1 : 0,
+                alpha: isEdge ? 0.96 : 0.9,
+                size: (isEdge ? 0.052 : 0.047) * (0.85 + rng() * 0.35)
+              };
+              targets.push(p);
+              if (isEdge) edges.push(p);
+            }
+          }
+          /* Light atom touch: a sparse halo of atoms hovering just
+             off the letter edges, never settling into the solid. */
+          var halo = Math.min(300, Math.round(edges.length * 0.22));
+          for (var i = 0; i < halo && edges.length; i++) {
+            var src = edges[Math.floor(rng() * edges.length)];
+            var ang = rng() * Math.PI * 2;
+            var rad = 0.03 + rng() * rng() * 0.16;
+            targets.push({
+              x: src.x + Math.cos(ang) * rad,
+              y: src.y + Math.sin(ang) * rad * 0.8,
+              z: (rng() - 0.5) * 0.7,
+              edge: 1,
+              alpha: 0.12 + rng() * 0.26,
+              size: 0.03 * (0.7 + rng() * 0.7)
+            });
+          }
+          return { targets: targets, headingW: headingW, textH: textH };
+        }
+
+        var VERT = [
+          "attribute vec3 aScatter;",
+          "attribute float aDelay;",
+          "attribute float aSeed;",
+          "attribute float aEdge;",
+          "attribute float aAlpha;",
+          "attribute float aSize;",
+          "uniform float uProgress;",
+          "uniform float uTime;",
+          "uniform float uCapPx;",
+          "uniform float uDpr;",
+          "varying float vAlpha;",
+          "void main() {",
+          "  float t = clamp((uProgress - aDelay) / 0.62, 0.0, 1.0);",
+          "  float e = 1.0 - pow(1.0 - t, 3.0);",
+          "  vec3 pos = mix(aScatter, position, e);",
+          "  float flight = sin(e * 3.14159);",
+          "  pos.z += flight * (0.25 + aSeed * 0.55);",
+          "  pos.y += flight * sin(aSeed * 39.0) * 0.08;",
+          "  float settled = smoothstep(0.72, 1.0, e);",
+          "  float drift = mix(0.005, 0.028, aEdge) * settled;",
+          "  pos.x += sin(uTime * (0.7 + aSeed * 0.9) + aSeed * 43.0) * drift;",
+          "  pos.y += cos(uTime * (0.6 + aSeed * 0.8) + aSeed * 61.0) * drift * 0.8;",
+          "  pos.z += sin(uTime * 0.5 + aSeed * 29.0) * 0.035 * settled * (0.4 + aEdge);",
+          "  float twinkle = 0.8 + 0.2 * sin(uTime * (1.2 + aSeed * 2.2) + aSeed * 71.0);",
+          "  vAlpha = aAlpha * mix(0.5, 1.0, e) * mix(1.0, twinkle, settled * (0.3 + 0.7 * aEdge));",
+          "  vec4 mv = modelViewMatrix * vec4(pos, 1.0);",
+          "  gl_Position = projectionMatrix * mv;",
+          "  gl_PointSize = max(aSize * uCapPx * uDpr * mix(0.72, 1.0, e), 1.0);",
+          "}"
+        ].join("\n");
+        var FRAG = [
+          "precision mediump float;",
+          "varying float vAlpha;",
+          "void main() {",
+          "  float d = length(gl_PointCoord - 0.5) * 2.0;",
+          "  float a = smoothstep(1.0, 0.22, d) + smoothstep(0.55, 0.0, d) * 0.22;",
+          "  float alpha = a * vAlpha;",
+          "  if (alpha < 0.012) discard;",
+          "  gl_FragColor = vec4(vec3(0.97), alpha);",
+          "}"
+        ].join("\n");
 
         var headings = headingEls.map(function (el, hi) {
           var lines = el.getAttribute("data-lines").split("|");
-          var widths = lines.map(lineWidth);
-          var headingW = Math.max.apply(null, widths);
-          var textH = 1 + (lines.length - 1) * LINE_H;
+          var rng = mulberry32(90210 + hi * 1317);
+          var sampled = sampleHeading(lines, rng);
+          var targets = sampled.targets;
+          var count = targets.length;
+          var pos = new Float32Array(count * 3);
+          var scatter = new Float32Array(count * 3);
+          var delay = new Float32Array(count);
+          var seed = new Float32Array(count);
+          var edge = new Float32Array(count);
+          var alpha = new Float32Array(count);
+          var size = new Float32Array(count);
+          targets.forEach(function (p, i) {
+            pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z;
+            /* Scattered start: spread through the 3D space around
+               the heading, wider than tall, with real depth. */
+            var dx = ((rng() + rng() + rng()) / 1.5 - 1) * 2.7;
+            var dy = ((rng() + rng() + rng()) / 1.5 - 1) * 1.0;
+            scatter[i * 3] = p.x + dx;
+            scatter[i * 3 + 1] = clamp(p.y + dy, -sampled.textH / 2 - 0.62, sampled.textH / 2 + 0.62);
+            scatter[i * 3 + 2] = (rng() - 0.5) * 2.8;
+            delay[i] = clamp(((p.x / Math.max(sampled.headingW, 0.001)) + 0.5) * 0.2 + rng() * 0.17, 0, 0.38);
+            seed[i] = rng();
+            edge[i] = p.edge;
+            alpha[i] = p.alpha;
+            size[i] = p.size;
+          });
+          var geo = new THREE.BufferGeometry();
+          geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+          geo.setAttribute("aScatter", new THREE.BufferAttribute(scatter, 3));
+          geo.setAttribute("aDelay", new THREE.BufferAttribute(delay, 1));
+          geo.setAttribute("aSeed", new THREE.BufferAttribute(seed, 1));
+          geo.setAttribute("aEdge", new THREE.BufferAttribute(edge, 1));
+          geo.setAttribute("aAlpha", new THREE.BufferAttribute(alpha, 1));
+          geo.setAttribute("aSize", new THREE.BufferAttribute(size, 1));
+          var material = new THREE.ShaderMaterial({
+            vertexShader: VERT,
+            fragmentShader: FRAG,
+            transparent: true,
+            depthWrite: false,
+            uniforms: {
+              uProgress: { value: reduced ? 1 : 0 },
+              uTime: { value: 0 },
+              uCapPx: { value: 48 },
+              uDpr: { value: 1 }
+            }
+          });
+          var points = new THREE.Points(geo, material);
+          points.frustumCulled = false;
           var group = new THREE.Group();
           group.visible = false;
-          lines.forEach(function (line, li) {
-            var cursor = -headingW / 2;
-            var y = textH / 2 - 0.5 - li * LINE_H;
-            line.split("").forEach(function (ch) {
-              var adv = advanceOf(ch);
-              if (ch !== " " && GLYPHS[ch]) {
-                var mesh = new THREE.Mesh(letterGeometry(ch), [faceMat, sideMat]);
-                mesh.position.set(cursor + adv / 2, y, 0);
-                mesh.castShadow = true;
-                mesh.receiveShadow = true;
-                group.add(mesh);
-              }
-              cursor += adv + TRACK;
-            });
-          });
-          /* Soft shadow catcher just behind the letters. */
-          var catcher = new THREE.Mesh(
-            new THREE.PlaneGeometry(headingW + 7, textH + 4.5),
-            new THREE.ShadowMaterial({ opacity: 0.42 })
-          );
-          catcher.position.z = -0.46;
-          catcher.receiveShadow = true;
-          group.add(catcher);
-          /* Light atom touch: individual dots drifting in depth
-             around the solid letters. */
-          var rng = mulberry32(4242 + hi * 977);
-          var count = 80;
-          var pos = new Float32Array(count * 3);
-          for (var i = 0; i < count; i++) {
-            pos[i * 3] = (rng() - 0.5) * (headingW + 0.7);
-            pos[i * 3 + 1] = (rng() - 0.5) * (textH + 0.75);
-            pos[i * 3 + 2] = -0.25 + rng() * 0.85;
-          }
-          var atomGeo = new THREE.BufferGeometry();
-          atomGeo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-          group.add(new THREE.Points(atomGeo, atomMat));
+          group.add(points);
           scene.add(group);
           var canvas = el.querySelector(".title-3d-canvas");
           return {
             el: el, canvas: canvas, ctx: canvas.getContext("2d"),
             card: el.closest(".project-card"),
-            lines: lines, headingW: headingW, textH: textH, group: group,
-            cssW: 0, cssH: 0, capPx: 0,
+            lines: lines, headingW: sampled.headingW, textH: sampled.textH,
+            group: group, material: material, particles: count,
+            cssW: 0, cssH: 0, capPx: 0, dpr: 1,
+            progress: reduced ? 1 : 0, target: reduced ? 1 : 0, area: 0,
             rotX: BASE_X, rotY: BASE_Y, hoverX: 0, hoverY: 0
           };
         });
-
-        function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
         /* Size a heading to its card: long names scale down to fit,
            short names keep the same big cap height. */
@@ -4204,29 +4219,33 @@
           h.capPx = Math.min(targetCap, (w - 18) / h.headingW);
           h.cssW = w;
           h.cssH = Math.round(h.capPx * (h.lines.length === 1 ? 1.54 : 2.72));
-          var dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+          h.dpr = Math.min(window.devicePixelRatio || 1, 1.75);
           h.canvas.style.height = h.cssH + "px";
-          h.canvas.width = Math.round(w * dpr);
-          h.canvas.height = Math.round(h.cssH * dpr);
-          var viewW = w / h.capPx;
-          h.group.position.x = -viewW / 2 + h.headingW / 2 + 0.1;
-          h.group.position.y = 0.05;
+          h.canvas.width = Math.round(w * h.dpr);
+          h.canvas.height = Math.round(h.cssH * h.dpr);
           return true;
         }
 
-        function renderHeading(h) {
+        function renderHeading(h, timeSec) {
           if (!h.cssW || !h.canvas.width) return false;
           headings.forEach(function (o) { o.group.visible = o === h; });
-          h.group.rotation.set(h.rotX, h.rotY, 0);
+          /* The whole atom cloud turns slightly as it gathers, then
+             rests near-front so the letters stay legible. */
+          var rotY = h.rotY + (1 - h.progress) * -0.42;
+          var rotX = h.rotX + (1 - h.progress) * 0.18;
+          h.group.rotation.set(rotX, rotY, 0);
           var viewW = h.cssW / h.capPx;
           var viewH = h.cssH / h.capPx;
-          /* Keep the left edge anchored as the tilt foreshortens
-             the word, so long names never clip the card. */
           h.group.position.x = -viewW / 2 +
-            (h.headingW / 2) * Math.cos(h.rotY) + 0.14;
+            (h.headingW / 2) * Math.cos(rotY) + 0.1;
+          h.group.position.y = 0.03;
+          h.material.uniforms.uProgress.value = h.progress;
+          h.material.uniforms.uTime.value = reduced ? 0 : timeSec;
+          h.material.uniforms.uCapPx.value = h.capPx;
+          h.material.uniforms.uDpr.value = h.dpr;
           camera.left = -viewW / 2; camera.right = viewW / 2;
           camera.top = viewH / 2; camera.bottom = -viewH / 2;
-          camera.position.set(0, 0.35, 24);
+          camera.position.set(0, 0.2, 24);
           camera.lookAt(0, 0, 0);
           camera.updateProjectionMatrix();
           if (renderer.domElement.width !== h.canvas.width ||
@@ -4237,65 +4256,115 @@
           h.ctx.clearRect(0, 0, h.canvas.width, h.canvas.height);
           h.ctx.drawImage(renderer.domElement, 0, 0);
           h.el.classList.add("is-3d");
+          h.el.classList.add("is-atom");
           return true;
         }
-        function renderAll() {
-          headings.forEach(function (h) { if (sizeHeading(h)) renderHeading(h); });
+        function renderAll(timeSec) {
+          headings.forEach(function (h) {
+            try { if (sizeHeading(h)) renderHeading(h, timeSec || 0); }
+            catch (err) { h.el.classList.remove("is-3d"); h.el.classList.remove("is-atom"); }
+          });
         }
-        function inView(h) {
-          var r = h.canvas.getBoundingClientRect();
-          return r.width > 0 && r.bottom > -60 && r.top < window.innerHeight + 60 &&
-                 r.right > -60 && r.left < window.innerWidth + 60;
+
+        /* How much of the heading is on screen right now (the rail
+           clips horizontally, the page vertically). */
+        function visibility(h) {
+          var r = h.el.getBoundingClientRect();
+          if (!r.width || !r.height) return { area: 0, near: false };
+          var ox = Math.max(0, Math.min(r.right, window.innerWidth) - Math.max(r.left, 0));
+          var oy = Math.max(0, Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0));
+          return {
+            area: (ox * oy) / (r.width * r.height),
+            near: r.bottom > -24 && r.top < window.innerHeight + 24 &&
+                  r.right > -24 && r.left < window.innerWidth + 24
+          };
         }
         /* Tilt target from where the card sits on screen, so the
-           depth turns as the rail / page scrolls past it. */
+           depth turns gently as the rail / page scrolls past it. */
         function targetFor(h) {
           if (reduced || !h.card) return { x: BASE_X, y: BASE_Y };
           var r = h.card.getBoundingClientRect();
           var dx = clamp((r.left + r.width / 2 - window.innerWidth / 2) / window.innerWidth, -0.7, 0.7);
           var dy = clamp((r.top + r.height / 2 - window.innerHeight / 2) / window.innerHeight, -0.7, 0.7);
           return {
-            x: BASE_X - dy * 0.12 + h.hoverX,
-            y: BASE_Y + dx * 0.3 + h.hoverY
+            x: BASE_X - dy * 0.07 + h.hoverX,
+            y: BASE_Y + dx * 0.16 + h.hoverY
           };
         }
 
-        var rafId = 0;
+        var rafId = 0, lastTime = 0, lastRender = 0;
         function wake() {
           if (reduced || rafId) return;
           rafId = requestAnimationFrame(step);
         }
-        function step() {
+        function step(now) {
           rafId = 0;
-          var moving = false;
+          var dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0.016;
+          lastTime = now;
+          var anyNear = false, anyMoving = false;
           headings.forEach(function (h) {
-            if (!inView(h)) return;
+            var vis = visibility(h);
+            h.area = vis.area;
+            if (vis.near) anyNear = true;
+            /* Gather when the card becomes active; break apart as
+               it leaves (hysteresis so it does not flicker). */
+            if (vis.area > 0.3) h.target = 1;
+            else if (vis.area < 0.07) h.target = 0;
+            if (vis.area === 0 && h.target === 0) h.progress = 0;
+            else if (h.progress !== h.target) {
+              var speed = h.target > h.progress ? dt / 1.35 : dt / 0.9;
+              h.progress = clamp(h.progress + (h.target > h.progress ? speed : -speed), 0, 1);
+              anyMoving = true;
+            }
             var t = targetFor(h);
-            var dx = t.x - h.rotX, dy = t.y - h.rotY;
-            if (Math.abs(dx) > 0.0006 || Math.abs(dy) > 0.0006) {
-              h.rotX += dx * 0.14;
-              h.rotY += dy * 0.14;
-              moving = true;
-            } else { h.rotX = t.x; h.rotY = t.y; }
-            renderHeading(h);
+            h.rotX += (t.x - h.rotX) * 0.12;
+            h.rotY += (t.y - h.rotY) * 0.12;
           });
-          if (moving) wake();
+          /* Full rate while atoms fly; ~30fps for the settled
+             shimmer; nothing at all when no heading is near. */
+          if (anyNear && (anyMoving || now - lastRender >= 33)) {
+            lastRender = now;
+            headings.forEach(function (h) {
+              if (visibility(h).near) renderHeading(h, now / 1000);
+            });
+          }
+          if (anyNear || anyMoving) wake();
+          else lastTime = 0;
         }
 
+        window.__ssbAtomTitles = {
+          count: headings.length,
+          states: function () {
+            return headings.map(function (h) {
+              return {
+                name: h.el.getAttribute("aria-label"),
+                progress: Math.round(h.progress * 1000) / 1000,
+                target: h.target,
+                area: Math.round(h.area * 1000) / 1000,
+                particles: h.particles,
+                rendered: h.el.classList.contains("is-atom") && h.canvas.width > 0
+              };
+            });
+          }
+        };
         window.__ssbTitle3D = {
           count: headings.length,
           rendered: function () {
             return headings.filter(function (h) {
-              return h.el.classList.contains("is-3d") && h.canvas.width > 0;
+              return h.el.classList.contains("is-atom") && h.canvas.width > 0;
             }).length;
           }
         };
+
+        /* First paint: scattered atoms, ready to gather on entry
+           (or the settled heading, static, for reduced motion). */
         (function paintFirst(i) {
-          if (i >= headings.length) return;
+          if (i >= headings.length) { wake(); return; }
           try {
-            if (sizeHeading(headings[i])) renderHeading(headings[i]);
+            if (sizeHeading(headings[i])) renderHeading(headings[i], 0);
           } catch (err) {
             headings[i].el.classList.remove("is-3d");
+            headings[i].el.classList.remove("is-atom");
           }
           requestAnimationFrame(function () { paintFirst(i + 1); });
         })(0);
@@ -4310,8 +4379,8 @@
               if (!h.card) return;
               h.card.addEventListener("pointermove", function (e) {
                 var r = h.card.getBoundingClientRect();
-                h.hoverY = ((e.clientX - r.left) / r.width - 0.5) * 0.22;
-                h.hoverX = -((e.clientY - r.top) / r.height - 0.5) * 0.14;
+                h.hoverY = ((e.clientX - r.left) / r.width - 0.5) * 0.14;
+                h.hoverX = -((e.clientY - r.top) / r.height - 0.5) * 0.09;
                 wake();
               }, { passive: true });
               h.card.addEventListener("pointerleave", function () {
@@ -4320,25 +4389,59 @@
             });
           }
         }
-        /* Filters hide/show cards: re-size and repaint what shows. */
+        /* Filters hide/show cards: a hidden card's atoms reset, a
+           shown card rebuilds its heading on entry. */
         document.querySelectorAll(".filter-btn").forEach(function (btn) {
           btn.addEventListener("click", function () {
-            requestAnimationFrame(function () { renderAll(); wake(); });
+            requestAnimationFrame(function () {
+              headings.forEach(function (h) {
+                if (h.card && h.card.hidden && !reduced) { h.progress = 0; h.target = 0; }
+              });
+              renderAll(performance.now() / 1000);
+              wake();
+            });
           });
         });
         var resizeTimer = 0;
         window.addEventListener("resize", function () {
           clearTimeout(resizeTimer);
-          resizeTimer = setTimeout(function () { renderAll(); wake(); }, 130);
+          resizeTimer = setTimeout(function () {
+            renderAll(performance.now() / 1000);
+            wake();
+          }, 130);
         });
-        window.addEventListener("load", function () { renderAll(); wake(); });
+        window.addEventListener("load", function () {
+          renderAll(performance.now() / 1000);
+          wake();
+        });
+       }
+
+       /* Sample only once the real Okine Bold is available, so the
+          atoms gather into the true letter shapes. */
+       var started = false;
+       function start() {
+         if (started) return;
+         started = true;
+         initAtomTitles();
+       }
+       function whenReady() {
+         if (document.fonts && document.fonts.load) {
+           var loaded = document.fonts.load('700 100px "MADE Okine Sans"');
+           var timeout = new Promise(function (resolve) { setTimeout(resolve, 1600); });
+           Promise.race([loaded, timeout]).then(function () {
+             if (document.fonts.check('700 100px "MADE Okine Sans"')) start();
+             else document.fonts.ready.then(start);
+           }, start);
+         } else {
+           start();
+         }
        }
        if (document.readyState === "loading") {
          document.addEventListener("DOMContentLoaded", function () {
-           setTimeout(initTitle3D, 40);
+           setTimeout(whenReady, 40);
          });
        } else {
-         setTimeout(initTitle3D, 40);
+         setTimeout(whenReady, 40);
        }
       })();
     </script>
